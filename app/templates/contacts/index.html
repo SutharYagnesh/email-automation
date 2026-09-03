@@ -19,16 +19,19 @@
           </select>
         </div>
 
-        <!-- Bulk Group Assign Controls -->
-        <div style="display: flex; gap: 8px; align-items: center; border-left: 1px solid var(--border-color); padding-left: 12px;">
-          <select name="group_id" class="form-control" style="width: 170px;" required>
-            <option value="">-- Add Selected to Group --</option>
+        <!-- Bulk Group Assign & Delete Controls -->
+        <div style="display: flex; gap: 8px; align-items: center; border-left: 1px solid var(--border-color); padding-left: 12px; flex-wrap: wrap;">
+          <select name="group_id" class="form-control" style="width: 170px;">
+            <option value="">-- Select Group --</option>
             {% for g in groups %}
               <option value="{{ g._id }}">{{ g.name }}</option>
             {% endfor %}
           </select>
-          <button type="submit" class="btn btn-secondary btn-sm">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="triggerBulkAssignGroup()">
             <i class="fa-solid fa-layer-group"></i> Assign Group
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="triggerBulkDeleteContacts()">
+            <i class="fa-solid fa-trash"></i> Delete Selected
           </button>
         </div>
       </div>
@@ -319,6 +322,40 @@ function openEditContactModal(contact) {
   });
   
   document.getElementById("edit-contact-modal").classList.add("active");
+}
+
+function getSelectedContactCount() {
+  const selected = document.querySelectorAll(".contact-checkbox:checked");
+  return selected.length;
+}
+
+function triggerBulkAssignGroup() {
+  const count = getSelectedContactCount();
+  if (count === 0) {
+    alert("Please select at least one contact using the checkboxes.");
+    return;
+  }
+  const form = document.getElementById("bulk-contacts-form");
+  const groupSelect = form.querySelector("select[name='group_id']");
+  if (!groupSelect || !groupSelect.value) {
+    alert("Please select a group from the dropdown.");
+    return;
+  }
+  form.action = "{{ url_for('contacts.bulk_group_assign') }}";
+  form.submit();
+}
+
+function triggerBulkDeleteContacts() {
+  const count = getSelectedContactCount();
+  if (count === 0) {
+    alert("Please select at least one contact using the checkboxes to delete.");
+    return;
+  }
+  if (confirm("Are you sure you want to permanently delete " + count + " selected contact(s)?")) {
+    const form = document.getElementById("bulk-contacts-form");
+    form.action = "{{ url_for('contacts.bulk_delete') }}";
+    form.submit();
+  }
 }
 </script>
 {% endblock %}

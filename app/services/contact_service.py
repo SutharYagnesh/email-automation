@@ -97,6 +97,24 @@ def delete_contact(contact_id: str, user_id: str) -> tuple[bool, str]:
         return False, "Contact not found."
     return True, "Contact deleted successfully."
 
+def bulk_delete_contacts(contact_ids: list, user_id: str) -> tuple[bool, str]:
+    """Delete multiple contacts by ID."""
+    if not contact_ids:
+        return False, "No contacts selected for deletion."
+    db = get_db()
+    c_oids = []
+    for cid in contact_ids:
+        try:
+            c_oids.append(ObjectId(cid))
+        except Exception:
+            pass
+            
+    if not c_oids:
+        return False, "Invalid contact IDs provided."
+        
+    result = db.contacts.delete_many({"_id": {"$in": c_oids}, "user_id": user_id})
+    return True, f"Successfully deleted {result.deleted_count} contact(s)."
+
 def get_contacts(user_id: str, group_id: str = None, label_id: str = None, search: str = None) -> list:
     """Fetch contacts with optional group, label, or text filtering."""
     db = get_db()

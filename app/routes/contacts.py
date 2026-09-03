@@ -7,7 +7,7 @@ from app.routes.auth import login_required
 from app.services.contact_service import (
     create_contact, update_contact, delete_contact, get_contacts,
     get_groups, get_labels, import_contacts_from_file, bulk_add_contacts_to_group,
-    create_group, delete_group
+    bulk_delete_contacts, create_group, delete_group
 )
 
 contacts_bp = Blueprint("contacts", __name__)
@@ -150,6 +150,19 @@ def bulk_group_assign():
     group_id = request.form.get("group_id", "")
     
     success, message = bulk_add_contacts_to_group(contact_ids, group_id, user_id)
+    if success:
+        flash(message, "success")
+    else:
+        flash(message, "danger")
+    return redirect(url_for("contacts.index"))
+
+@contacts_bp.route("/contacts/bulk-delete", methods=["POST"])
+@login_required
+def bulk_delete():
+    user_id = session.get("user_id")
+    contact_ids = request.form.getlist("contact_ids")
+    
+    success, message = bulk_delete_contacts(contact_ids, user_id)
     if success:
         flash(message, "success")
     else:
