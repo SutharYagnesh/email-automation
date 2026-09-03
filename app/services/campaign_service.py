@@ -146,75 +146,92 @@ def _run_campaign_dispatch(campaign_id: str, user_id: str):
         delay = float(campaign.get("delay_seconds", 2.0))
         
         for contact in recipients:
-            recipient_email = contact["email"]
-            
-            # Check if campaign was cancelled or paused
-            curr_camp = db.campaigns.find_one({"_id": cid}, {"status": 1})
-            if curr_camp and curr_camp.get("status") in ["paused", "cancelled"]:
-                break
+            try:
+                recipient_email = contact.get("email", "")
+                if not recipient_email:
+                    continue
                 
-            # Skip if already sent in this campaign
-            if recipient_email in already_sent_emails:
-                continue
+                # Check if campaign was cancelled or paused
+                curr_camp = db.campaigns.find_one({"_id": cid}, {"status": 1})
+                if curr_camp and curr_camp.get("status") in ["paused", "cancelled"]:
+                    print(f"[Campaign Worker] Campaign {campaign_id} {curr_camp.get('status')}. Stopping dispatch loop.")
+                    break
+                    
+                # Skip if already sent in this campaign
+                if recipient_email in already_sent_emails:
+                    continue
+                    
+                tracking_id = str(uuid.uuid4())
                 
-            tracking_id = str(uuid.uuid4())
-            
-            # Personalize subject & body
-            rendered_subject = render_template_variables(template["subject"], contact)
-            rendered_html = render_template_variables(template["body_html"], contact)
-            rendered_text = render_template_variables(template.get("body_text", ""), contact)
-            
-            # Send email via SMTP
-            success, error_msg, message_id = send_single_email(
-                smtp_username=sender["username"],
-                smtp_password=sender["app_password"],
-                sender_name=sender.get("sender_name", ""),
-                reply_to=sender.get("reply_to", ""),
-                recipient_email=recipient_email,
-                subject=rendered_subject,
-                body_html=rendered_html,
-                body_text=rendered_text,
-                attachments=template.get("attachments", []),
-                tracking_id=tracking_id,
-                host=sender.get("smtp_host", "smtp.gmail.com"),
-                port=sender.get("smtp_port", 465)
-            )
-            
-            sent_status = "delivered" if success else "failed"
-            
-            # Record sent email document
-            sent_doc = {
-                "campaign_id": campaign_id,
-                "user_id": user_id,
-                "contact_id": contact["_id"],
-                "sender_id": campaign["sender_id"],
-                "recipient_email": recipient_email,
-                "recipient_name": contact.get("name", ""),
-                "subject": rendered_subject,
-                "message_id": message_id,
-                "tracking_id": tracking_id,
-                "status": sent_status,
-                "error_message": error_msg if not success else "",
-                "sent_at": datetime.utcnow(),
-                "opened_at": None,
-                "replied_at": None
-            }
-            db.sent_emails.insert_one(sent_doc)
-            
-            # Update campaign stats
-            inc_field = {"sent_count": 1, "delivered_count": 1} if success else {"sent_count": 1, "failed_count": 1}
-            db.campaigns.update_one({"_id": cid}, {"$inc": inc_field})
-            
-            already_sent_emails.add(recipient_email)
+                # Personalize subject & body
+                rendered_subject = render_template_variables(template["subject"], contact)
+                rendered_html = render_template_variables(template["body_html"], contact)
+                rendered_text = render_template_variables(template.get("body_text", ""), contact)
+                
+                # Send email via SMTP (Catch any SMTP / connection exceptions gracefully)
+                try:
+                    success, error_msg, message_id = send_single_email(
+                        smtp_username=sender["username"],
+                        smtp_password=sender["app_password"],
+                        sender_name=sender.get("sender_name", ""),
+                        reply_to=sender.get("reply_to", ""),
+                        recipient_email=recipient_email,
+                        subject=rendered_subject,
+                        body_html=rendered_html,
+                        body_text=rendered_text,
+                        attachments=template.get("attachments", []),
+                        tracking_id=tracking_id,
+                        host=sender.get("smtp_host", "smtp.gmail.com"),
+                        port=sender.get("smtp_port", 465)
+                    )
+                except Exception as send_err:
+                    success = False
+                    error_msg = f"SMTP Exception: {str(send_err)}"
+                    message_id = ""
+                    print(f"[Campaign Email Warning] Error sending to {recipient_email}: {send_err}. Continuing campaign...")
+                
+                sent_status = "delivered" if success else "failed"
+                
+                # Record sent email document
+                sent_doc = {
+                    "campaign_id": campaign_id,
+                    "user_id": user_id,
+                    "contact_id": contact["_id"],
+                    "sender_id": campaign["sender_id"],
+                    "recipient_email": recipient_email,
+                    "recipient_name": contact.get("name", ""),
+                    "subject": rendered_subject,
+                    "message_id": message_id,
+                    "tracking_id": tracking_id,
+                    "status": sent_status,
+                    "error_message": error_msg if not success else "",
+                    "sent_at": datetime.utcnow(),
+                    "opened_at": None,
+                    "replied_at": None
+                }
+                db.sent_emails.insert_one(sent_doc)
+                
+                # Update campaign stats
+                inc_field = {"sent_count": 1, "delivered_count": 1} if success else {"sent_count": 1, "failed_count": 1}
+                db.campaigns.update_one({"_id": cid}, {"$inc": inc_field})
+                
+                already_sent_emails.add(recipient_email)
+                print(f"[Campaign Progress] Sent to {recipient_email} - Status: {sent_status}")
+                
+            except Exception as single_contact_err:
+                print(f"[Campaign Worker Error] Recipient {contact.get('email', 'unknown')} failed with exception: {single_contact_err}. Continuing to next recipient...")
+                db.campaigns.update_one({"_id": cid}, {"$inc": {"sent_count": 1, "failed_count": 1}})
             
             # Throttling delay
             time.sleep(delay)
             
-        # Finish campaign
-        db.campaigns.update_one(
-            {"_id": cid},
-            {"$set": {"status": "completed", "completed_at": datetime.utcnow()}}
-        )
+        # Finish campaign if not cancelled/paused
+        final_camp = db.campaigns.find_one({"_id": cid}, {"status": 1})
+        if final_camp and final_camp.get("status") not in ["paused", "cancelled"]:
+            db.campaigns.update_one(
+                {"_id": cid},
+                {"$set": {"status": "completed", "completed_at": datetime.utcnow()}}
+            )
     except Exception as e:
         print(f"[Campaign Dispatch Error] {e}")
         db.campaigns.update_one(
