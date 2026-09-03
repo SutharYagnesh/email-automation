@@ -32,6 +32,12 @@
           <i class="fa-solid fa-play"></i> Launch Campaign Now
         </button>
       </form>
+      {% elif campaign.status in ['failed', 'paused'] %}
+      <form method="POST" action="{{ url_for('campaigns.launch', campaign_id=campaign._id) }}">
+        <button type="submit" class="btn btn-warning">
+          <i class="fa-solid fa-play"></i> Resume Campaign
+        </button>
+      </form>
       {% endif %}
 
       <form method="POST" action="{{ url_for('campaigns.delete', campaign_id=campaign._id) }}" onsubmit="return confirm('Delete this campaign and all associated email logs?');">
