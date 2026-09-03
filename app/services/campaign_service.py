@@ -37,7 +37,7 @@ def create_campaign(
         "recipient_type": recipient_type,
         "group_ids": group_ids or [],
         "contact_ids": contact_ids or [],
-        "delay_seconds": max(0.5, float(delay_seconds)),
+        "delay_seconds": max(0.0, float(delay_seconds)),
         "status": "draft",
         "total_recipients": len(recipients),
         "sent_count": 0,
@@ -273,7 +273,8 @@ def _run_campaign_dispatch(campaign_id: str, user_id: str):
                 db.campaigns.update_one({"_id": cid}, {"$inc": {"sent_count": 1, "failed_count": 1}})
             
             # Throttling delay
-            time.sleep(delay)
+            if delay > 0:
+                time.sleep(delay)
             
         # Cleanup connection
         if smtp_server:
@@ -376,8 +377,8 @@ def add_sends_to_campaign(
     
     if template_id:
         update_doc["template_id"] = template_id
-    if delay_seconds:
-        update_doc["delay_seconds"] = max(0.5, float(delay_seconds))
+    if delay_seconds is not None:
+        update_doc["delay_seconds"] = max(0.0, float(delay_seconds))
         
     # Add new recipient group/contact IDs to campaign record
     if recipient_type == "groups" and group_ids:
