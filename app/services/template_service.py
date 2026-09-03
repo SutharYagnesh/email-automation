@@ -118,7 +118,11 @@ def render_template_variables(text_content: str, contact_data: dict) -> str:
     return rendered
 
 def save_uploaded_attachment(file_storage) -> dict:
-    """Save an uploaded template attachment file securely."""
+    """Save an uploaded template attachment file securely.
+    Stores both a local file path AND base64-encoded content in the document
+    so that attachments work even if the filesystem file is deleted (e.g. Vercel /tmp).
+    """
+    import base64
     try:
         if not file_storage or not hasattr(file_storage, 'filename') or not file_storage.filename:
             return None
@@ -126,23 +130,34 @@ def save_uploaded_attachment(file_storage) -> dict:
         filename = secure_filename(file_storage.filename)
         if not filename:
             return None
-            
+        
+        # Read file content into memory first
+        file_data = file_storage.read()
+        if not file_data:
+            return None
+        
+        # Also save to disk (best-effort, may not persist on serverless)
         folder = os.path.join(Config.UPLOAD_FOLDER, "template_attachments")
+        file_path = ""
         try:
             os.makedirs(folder, exist_ok=True)
+            unique_name = f"{int(datetime.utcnow().timestamp())}_{filename}"
+            file_path = os.path.join(folder, unique_name)
+            with open(file_path, "wb") as f:
+                f.write(file_data)
         except Exception:
-            folder = "/tmp"
+            file_path = ""
             
-        unique_name = f"{int(datetime.utcnow().timestamp())}_{filename}"
-        file_path = os.path.join(folder, unique_name)
-        file_storage.save(file_path)
+        # Store base64 content so it survives /tmp cleanup and serverless cold starts
+        file_b64 = base64.b64encode(file_data).decode("utf-8")
         
-        size = os.path.getsize(file_path) if os.path.exists(file_path) else 0
         return {
             "original_name": filename,
-            "saved_name": unique_name,
+            "saved_name": filename,
             "path": file_path,
-            "size": size
+            "size": len(file_data),
+            "data_b64": file_b64,
+            "content_type": file_storage.content_type or "application/octet-stream"
         }
     except Exception as e:
         print(f"[Save Attachment Warning] {e}")

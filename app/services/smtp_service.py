@@ -88,17 +88,41 @@ def send_single_email(
         
         if attachments:
             msg.attach(body_container)
-            # Add file attachments
+            # Add file attachments (support both file-path and base64-stored data)
+            import base64 as b64module
             for att in attachments:
-                file_path = att.get("path") if isinstance(att, dict) else att
-                if file_path and os.path.exists(file_path):
-                    filename = att.get("original_name") if isinstance(att, dict) else os.path.basename(file_path)
-                    with open(file_path, "rb") as f:
-                        part = MIMEBase("application", "octet-stream")
-                        part.set_payload(f.read())
-                    encoders.encode_base64(part)
-                    part.add_header("Content-Disposition", f'attachment; filename="{filename}"')
-                    msg.attach(part)
+                try:
+                    file_data = None
+                    filename = "attachment"
+                    
+                    if isinstance(att, dict):
+                        filename = att.get("original_name") or att.get("saved_name") or "attachment"
+                        file_path = att.get("path", "")
+                        
+                        # Try reading from filesystem first
+                        if file_path and os.path.exists(file_path):
+                            with open(file_path, "rb") as f:
+                                file_data = f.read()
+                        # Fallback: use base64-encoded data stored in MongoDB
+                        elif att.get("data_b64"):
+                            file_data = b64module.b64decode(att["data_b64"])
+                    elif isinstance(att, str) and os.path.exists(att):
+                        filename = os.path.basename(att)
+                        with open(att, "rb") as f:
+                            file_data = f.read()
+                    
+                    if file_data:
+                        content_type = att.get("content_type", "application/octet-stream") if isinstance(att, dict) else "application/octet-stream"
+                        maintype, _, subtype = content_type.partition("/")
+                        part = MIMEBase(maintype or "application", subtype or "octet-stream")
+                        part.set_payload(file_data)
+                        encoders.encode_base64(part)
+                        part.add_header("Content-Disposition", f'attachment; filename="{filename}"')
+                        msg.attach(part)
+                    else:
+                        print(f"[Attachment Warning] Skipping attachment '{filename}': no file data available.")
+                except Exception as att_err:
+                    print(f"[Attachment Error] Failed to attach file: {att_err}. Continuing...")
                     
         # 5. Send via SMTP / SMTP_SSL
         port_num = int(port) if port else 465
