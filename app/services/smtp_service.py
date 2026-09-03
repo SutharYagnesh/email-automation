@@ -20,7 +20,8 @@ def send_single_email(
     attachments: list = None,
     tracking_id: str = None,
     host: str = "smtp.gmail.com",
-    port: int = 465
+    port: int = 465,
+    server: smtplib.SMTP = None
 ) -> tuple[bool, str, str]:
     """
     Construct RFC compliant MIME message with tracking pixel, headers, and attachments,
@@ -125,16 +126,21 @@ def send_single_email(
                     print(f"[Attachment Error] Failed to attach file: {att_err}. Continuing...")
                     
         # 5. Send via SMTP / SMTP_SSL
-        port_num = int(port) if port else 465
-        if port_num == 465:
-            with smtplib.SMTP_SSL(host, port_num, timeout=15) as server:
-                server.login(smtp_username, smtp_password)
-                server.sendmail(smtp_username, [recipient_email], msg.as_string())
+        if server:
+            # Reuse existing connection
+            server.sendmail(smtp_username, [recipient_email], msg.as_string())
         else:
-            with smtplib.SMTP(host, port_num, timeout=15) as server:
-                server.starttls()
-                server.login(smtp_username, smtp_password)
-                server.sendmail(smtp_username, [recipient_email], msg.as_string())
+            # Create a one-off connection
+            port_num = int(port) if port else 465
+            if port_num == 465:
+                with smtplib.SMTP_SSL(host, port_num, timeout=15) as s:
+                    s.login(smtp_username, smtp_password)
+                    s.sendmail(smtp_username, [recipient_email], msg.as_string())
+            else:
+                with smtplib.SMTP(host, port_num, timeout=15) as s:
+                    s.starttls()
+                    s.login(smtp_username, smtp_password)
+                    s.sendmail(smtp_username, [recipient_email], msg.as_string())
             
         return True, "Email sent successfully.", message_id
 

@@ -145,6 +145,26 @@ def _run_campaign_dispatch(campaign_id: str, user_id: str):
         
         delay = float(campaign.get("delay_seconds", 2.0))
         
+        import smtplib
+        smtp_server = None
+        host = sender.get("smtp_host", "smtp.gmail.com")
+        port_num = int(sender.get("smtp_port", 465))
+        
+        def get_smtp_conn():
+            if port_num == 465:
+                s = smtplib.SMTP_SSL(host, port_num, timeout=15)
+            else:
+                s = smtplib.SMTP(host, port_num, timeout=15)
+                s.starttls()
+            s.login(sender["username"], sender["app_password"])
+            return s
+            
+        try:
+            smtp_server = get_smtp_conn()
+        except Exception as e:
+            db.campaigns.update_one({"_id": cid}, {"$set": {"status": "failed", "error_message": f"SMTP Login Failed: {str(e)}"}})
+            return
+        
         for contact in recipients:
             try:
                 recipient_email = contact.get("email", "")
@@ -169,6 +189,9 @@ def _run_campaign_dispatch(campaign_id: str, user_id: str):
                 rendered_text = render_template_variables(template.get("body_text", ""), contact)
                 
                 # Send email via SMTP (Catch any SMTP / connection exceptions gracefully)
+                success = False
+                error_msg = ""
+                message_id = ""
                 try:
                     success, error_msg, message_id = send_single_email(
                         smtp_username=sender["username"],
@@ -181,9 +204,36 @@ def _run_campaign_dispatch(campaign_id: str, user_id: str):
                         body_text=rendered_text,
                         attachments=template.get("attachments", []),
                         tracking_id=tracking_id,
-                        host=sender.get("smtp_host", "smtp.gmail.com"),
-                        port=sender.get("smtp_port", 465)
+                        host=host,
+                        port=port_num,
+                        server=smtp_server
                     )
+                    
+                    # If we hit a timeout or disconnect (e.g. 4.4.2), reconnect and retry once
+                    if not success and any(err in str(error_msg).lower() for err in ["4.4.2", "disconnect", "timeout", "connection unexpectedly closed", "broken pipe"]):
+                        print(f"[Campaign Email Warning] SMTP disconnected for {recipient_email}. Reconnecting...")
+                        try:
+                            if smtp_server:
+                                try: smtp_server.quit()
+                                except: pass
+                            smtp_server = get_smtp_conn()
+                            success, error_msg, message_id = send_single_email(
+                                smtp_username=sender["username"],
+                                smtp_password=sender["app_password"],
+                                sender_name=sender.get("sender_name", ""),
+                                reply_to=sender.get("reply_to", ""),
+                                recipient_email=recipient_email,
+                                subject=rendered_subject,
+                                body_html=rendered_html,
+                                body_text=rendered_text,
+                                attachments=template.get("attachments", []),
+                                tracking_id=tracking_id,
+                                host=host,
+                                port=port_num,
+                                server=smtp_server
+                            )
+                        except Exception as reconnect_err:
+                            error_msg = f"SMTP Reconnection Failed: {str(reconnect_err)}"
                 except Exception as send_err:
                     success = False
                     error_msg = f"SMTP Exception: {str(send_err)}"
@@ -224,6 +274,11 @@ def _run_campaign_dispatch(campaign_id: str, user_id: str):
             
             # Throttling delay
             time.sleep(delay)
+            
+        # Cleanup connection
+        if smtp_server:
+            try: smtp_server.quit()
+            except: pass
             
         # Finish campaign if not cancelled/paused
         final_camp = db.campaigns.find_one({"_id": cid}, {"status": 1})
