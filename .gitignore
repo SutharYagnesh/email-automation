@@ -22,3 +22,8 @@ app/static/uploads/*
 .vscode/
 .idea/
 *.swp
+
+# Windows executable build output
+window_app/build/
+window_app/*.spec
+window_app/dist/
