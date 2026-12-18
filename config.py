@@ -5,10 +5,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 class Config:
-    SECRET_KEY = os.getenv("SECRET_KEY", "default-flask-secret-key-change-me")
-    MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://karanzala9789_db_user:5yFJeYDI3dxDmnGh@ac-5hmq1fu-shard-00-00.opfleab.mongodb.net:27017,ac-5hmq1fu-shard-00-01.opfleab.mongodb.net:27017,ac-5hmq1fu-shard-00-02.opfleab.mongodb.net:27017/?ssl=true&replicaSet=atlas-u5eria-shard-0&authSource=admin&appName=Cluster0")
+    SECRET_KEY = os.getenv("SECRET_KEY", "development-only-change-me")
+    MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
     MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "email_automation")
-    ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "W9LwY2Vd9U1Xq6s8t2Z5a8B0c3D6e9F2g5H8j1K4m7N=")
+    ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "development-only-change-me")
     
     # App URL for tracking pixel & unsubscribe link generation
     APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:5000")
