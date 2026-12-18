@@ -5,13 +5,42 @@ import threading
 import time
 import webbrowser
 import urllib.request
+from dotenv import load_dotenv
 
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+def _existing_project_root():
+    candidates = []
+    executable_dir = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.getcwd()
+    candidates.extend([
+        executable_dir,
+        os.path.dirname(executable_dir),
+        os.path.dirname(os.path.dirname(executable_dir)),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..")),
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")),
+    ])
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidates.append(sys._MEIPASS)
+    candidates.append(os.getcwd())
+
+    for candidate in candidates:
+        candidate = os.path.abspath(candidate)
+        if os.path.isfile(os.path.join(candidate, ".env")) and os.path.isdir(os.path.join(candidate, "app")):
+            return candidate
+        if os.path.isdir(os.path.join(candidate, "app")) and os.path.isfile(os.path.join(candidate, "config.py")):
+            return candidate
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+PROJECT_ROOT = _existing_project_root()
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-# Keep the existing Flask application and configuration unchanged.
+# Load configuration explicitly because frozen executables do not reliably
+# inherit the source project's working directory or dotenv search path.
+env_file = os.path.join(PROJECT_ROOT, ".env")
+if os.path.isfile(env_file):
+    load_dotenv(env_file, override=False)
+
 os.chdir(PROJECT_ROOT)
 from app import create_app
 
