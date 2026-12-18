@@ -1,4 +1,5 @@
 from flask import Blueprint, render_template, session, jsonify
+from concurrent.futures import ThreadPoolExecutor
 from app.db import get_db
 from app.routes.auth import login_required
 
@@ -34,11 +35,16 @@ def _sent_email_status_counts(db, user_id):
 
 
 def _dashboard_stats(db, user_id):
-    sent_stats = _sent_email_status_counts(db, user_id)
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="dashboard") as executor:
+        sent_future = executor.submit(_sent_email_status_counts, db, user_id)
+        contacts_future = executor.submit(db.contacts.count_documents, {"user_id": user_id})
+        groups_future = executor.submit(db.groups.count_documents, {"user_id": user_id})
+        campaigns_future = executor.submit(db.campaigns.count_documents, {"user_id": user_id})
+        sent_stats = sent_future.result()
     stats = {
-        "total_contacts": db.contacts.count_documents({"user_id": user_id}),
-        "total_groups": db.groups.count_documents({"user_id": user_id}),
-        "total_campaigns": db.campaigns.count_documents({"user_id": user_id}),
+        "total_contacts": contacts_future.result(),
+        "total_groups": groups_future.result(),
+        "total_campaigns": campaigns_future.result(),
         **sent_stats,
     }
     stats["open_rate"] = round(

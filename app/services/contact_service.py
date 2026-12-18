@@ -137,6 +137,35 @@ def get_contacts(user_id: str, group_id: str = None, label_id: str = None, searc
         c["_id"] = str(c["_id"])
     return contacts
 
+
+def get_contacts_page(user_id: str, page: int = 1, per_page: int = 50,
+                      group_id: str = None, label_id: str = None,
+                      search: str = None) -> tuple[list, int]:
+    """Fetch one page of contacts and the matching total."""
+    db = get_db()
+    query = {"user_id": user_id}
+
+    if group_id:
+        query["group_ids"] = group_id
+    if label_id:
+        query["label_ids"] = label_id
+    if search:
+        term = search.strip()
+        query["$or"] = [
+            {"email": {"$regex": term, "$options": "i"}},
+            {"name": {"$regex": term, "$options": "i"}},
+            {"company_name": {"$regex": term, "$options": "i"}},
+        ]
+
+    page = max(1, page)
+    per_page = min(100, max(1, per_page))
+    total = db.contacts.count_documents(query)
+    cursor = db.contacts.find(query).sort("created_at", -1).skip((page - 1) * per_page).limit(per_page)
+    contacts = list(cursor)
+    for contact in contacts:
+        contact["_id"] = str(contact["_id"])
+    return contacts, total
+
 def import_contacts_from_file(file_path: str, user_id: str, group_ids: list = None, label_ids: list = None) -> tuple[bool, str, dict]:
     """Import contacts from CSV or XLSX with automatic column mapping and duplicate skipping."""
     if not os.path.exists(file_path):

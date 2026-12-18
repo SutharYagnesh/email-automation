@@ -9,7 +9,11 @@
     <div class="table-header-bar">
       <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
         <div style="display: flex; gap: 8px;">
-          <input type="text" id="contact-search-input" class="form-control" placeholder="Filter list below..." style="width: 200px;" onkeyup="filterContactsTable()">
+          <form method="GET" action="{{ url_for('contacts.index') }}" style="display:flex;gap:8px;">
+            <input type="search" name="search" value="{{ search_query }}" class="form-control" placeholder="Search contacts..." style="width: 200px;">
+            {% if selected_group %}<input type="hidden" name="group_id" value="{{ selected_group }}">{% endif %}
+            <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+          </form>
           
           <select class="form-control" style="width: 150px;" onchange="window.location.href='{{ url_for('contacts.index') }}?group_id=' + this.value">
             <option value="">All Groups</option>
@@ -123,6 +127,19 @@
           {% endif %}
         </tbody>
       </table>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-top:1px solid var(--border-color);">
+      <span style="color:var(--text-muted);font-size:.85rem;">
+        {{ total_contacts }} contacts &middot; Page {{ page }} of {{ total_pages }}
+      </span>
+      <div style="display:flex;gap:6px;">
+        {% if page > 1 %}
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('contacts.index', page=page-1, group_id=selected_group, label_id=selected_label, search=search_query or none) }}">Previous</a>
+        {% endif %}
+        {% if page < total_pages %}
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('contacts.index', page=page+1, group_id=selected_group, label_id=selected_label, search=search_query or none) }}">Next</a>
+        {% endif %}
+      </div>
     </div>
   </form>
 </div>
@@ -295,15 +312,6 @@
 function toggleSelectAllContacts(masterCb) {
   const checkboxes = document.querySelectorAll(".contact-checkbox");
   checkboxes.forEach(cb => cb.checked = masterCb.checked);
-}
-
-function filterContactsTable() {
-  const query = document.getElementById("contact-search-input").value.toLowerCase();
-  const rows = document.querySelectorAll("#contacts-table tbody tr");
-  rows.forEach(row => {
-    const text = row.innerText.toLowerCase();
-    row.style.display = text.includes(query) ? "" : "none";
-  });
 }
 
 function openEditContactModal(contact) {
