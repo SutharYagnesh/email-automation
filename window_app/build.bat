@@ -4,7 +4,7 @@ cd /d "%~dp0"
 set "ROOT=%~dp0.."
 python -m pip install -r "%~dp0requirements.txt"
 python -m pip install -r "%ROOT%\requirements.txt"
-pyinstaller --noconfirm --clean --onefile --name Dashboard ^
+python -m PyInstaller --noconfirm --clean --onefile --name Dashboard ^
   --paths "%ROOT%" ^
   --collect-submodules app ^
   --collect-all webview ^
