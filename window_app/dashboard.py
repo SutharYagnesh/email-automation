@@ -37,10 +37,18 @@ if PROJECT_ROOT not in sys.path:
 
 # Load configuration explicitly because frozen executables do not reliably
 # inherit the source project's working directory or dotenv search path.
-env_file = os.path.join(PROJECT_ROOT, ".env")
-if os.path.isfile(env_file):
-    # The desktop .env is the application configuration source for this
-    # installation, including when stale system environment variables exist.
+# A .env beside Dashboard.exe is preferred so deployment settings can be
+# configured independently of the repository .env.
+env_candidates = []
+if getattr(sys, "frozen", False):
+    executable_dir = os.path.dirname(sys.executable)
+    env_candidates.extend([
+        os.path.join(executable_dir, ".env"),
+        os.path.join(os.path.dirname(executable_dir), ".env"),
+    ])
+env_candidates.append(os.path.join(PROJECT_ROOT, ".env"))
+env_file = next((path for path in env_candidates if os.path.isfile(path)), None)
+if env_file:
     load_dotenv(env_file, override=True)
 
 os.chdir(PROJECT_ROOT)
