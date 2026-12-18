@@ -39,7 +39,9 @@ if PROJECT_ROOT not in sys.path:
 # inherit the source project's working directory or dotenv search path.
 env_file = os.path.join(PROJECT_ROOT, ".env")
 if os.path.isfile(env_file):
-    load_dotenv(env_file, override=False)
+    # The desktop .env is the application configuration source for this
+    # installation, including when stale system environment variables exist.
+    load_dotenv(env_file, override=True)
 
 os.chdir(PROJECT_ROOT)
 from app import create_app
